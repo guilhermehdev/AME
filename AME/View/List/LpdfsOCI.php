@@ -2,6 +2,58 @@
 $pdfs = $this->getData('pdfs') ?: array();
 $assinados = $this->getData('assinados') ?: array();
 
+$montarPastaUrl = function($pdf, $tipoPasta) {
+    $pasta = isset($pdf['pasta']) ? trim(str_replace('\\', '/', $pdf['pasta']), '/') : '';
+    if ($pasta === '') {
+        return '';
+    }
+
+    $segmentos = array();
+    foreach (explode('/', $pasta) as $segmento) {
+        if ($segmento === '' || $segmento === '.' || $segmento === '..') {
+            continue;
+        }
+        $segmentos[] = rawurlencode($segmento);
+    }
+
+    if (empty($segmentos)) {
+        return '';
+    }
+
+    $servidor = isset($_SERVER['SERVER_NAME']) && $_SERVER['SERVER_NAME'] !== ''
+        ? $_SERVER['SERVER_NAME']
+        : 'server';
+
+    return 'file://' . $servidor . '/Gerenciador/AME/Impressos/OCI/'
+        . rawurlencode($tipoPasta) . '/' . implode('/', $segmentos);
+};
+
+$montarPastaCaminho = function($pdf, $tipoPasta) {
+    $pasta = isset($pdf['pasta']) ? trim(str_replace('\\', '/', $pdf['pasta']), '/') : '';
+    if ($pasta === '') {
+        return '';
+    }
+
+    $segmentos = array();
+    foreach (explode('/', $pasta) as $segmento) {
+        if ($segmento === '' || $segmento === '.' || $segmento === '..') {
+            continue;
+        }
+        $segmentos[] = $segmento;
+    }
+
+    if (empty($segmentos)) {
+        return '';
+    }
+
+    $servidor = isset($_SERVER['SERVER_NAME']) && $_SERVER['SERVER_NAME'] !== ''
+        ? $_SERVER['SERVER_NAME']
+        : 'server';
+
+    return '\\\\' . $servidor . '\\Gerenciador\\AME\\Impressos\\OCI\\'
+        . $tipoPasta . '\\' . implode('\\', $segmentos);
+};
+
 if (!empty($pdfs)) {
     $grupos = array();
 
@@ -51,13 +103,39 @@ if (!empty($pdfs)) {
         $tituloGrupo = htmlspecialchars($grupo['titulo'], ENT_QUOTES, 'UTF-8');
         $quantidade = count($grupo['pdfs']);
 
+        $pastasGrupo = array();
+        foreach ($grupo['pdfs'] as $pdfGrupo) {
+            $tipoPasta = isset($pdfGrupo['etapa']) && $pdfGrupo['etapa'] === 'autorizador'
+                ? 'PendentesAutorizador'
+                : 'Gerados';
+            $urlPasta = $montarPastaUrl($pdfGrupo, $tipoPasta);
+            if ($urlPasta !== '') {
+                $pastaRelativa = isset($pdfGrupo['pasta']) ? trim(str_replace('\\', '/', $pdfGrupo['pasta']), '/') : '';
+                $pastasGrupo[$urlPasta] = array(
+                    'relativa' => $pastaRelativa,
+                    'caminho' => $montarPastaCaminho($pdfGrupo, $tipoPasta)
+                );
+            }
+        }
+
         echo '<div class="pdfs-oci-grupo" style="border-top:1px solid #efd2d2;">';
-        echo '  <button type="button" class="btn btn-link btn-toggle-pdfs-data" data-toggle="collapse" data-target="#' . $idGrupo . '" aria-expanded="false" style="display:flex;align-items:center;width:100%;padding:10px 0;text-align:left;text-decoration:none;color:#7a2020;">';
-        echo '      <span class="glyphicon glyphicon-calendar" style="margin-right:8px;"></span>';
-        echo '      <strong style="flex:1;">' . $tituloGrupo . '</strong>';
-        echo '      <span class="badge" style="margin-right:8px;">' . $quantidade . '</span>';
-        echo '      <span class="glyphicon glyphicon-chevron-down"></span>';
-        echo '  </button>';
+        echo '  <div style="display:flex;align-items:center;width:100%;gap:6px;">';
+        echo '      <button type="button" class="btn btn-link btn-toggle-pdfs-data" data-toggle="collapse" data-target="#' . $idGrupo . '" aria-expanded="false" style="display:flex;align-items:center;flex:1;min-width:0;padding:10px 0;text-align:left;text-decoration:none;color:#7a2020;">';
+        echo '          <span class="glyphicon glyphicon-calendar" style="margin-right:8px;"></span>';
+        echo '          <strong style="flex:1;">' . $tituloGrupo . '</strong>';
+        echo '          <span class="badge" style="margin-right:8px;">' . $quantidade . '</span>';
+        echo '          <span class="glyphicon glyphicon-chevron-down"></span>';
+        echo '      </button>';
+        foreach ($pastasGrupo as $urlPasta => $dadosPasta) {
+            $pastaRelativa = $dadosPasta['relativa'];
+            $urlPastaHtml = htmlspecialchars($urlPasta, ENT_QUOTES, 'UTF-8');
+            $tituloPasta = htmlspecialchars($pastaRelativa, ENT_QUOTES, 'UTF-8');
+            $caminhoPasta = htmlspecialchars($dadosPasta['caminho'], ENT_QUOTES, 'UTF-8');
+            echo '      <a href="' . $urlPastaHtml . '" data-pasta-unc="' . $caminhoPasta . '" class="btn btn-primary btn-xs btn-abrir-pasta-oci" title="Abrir pasta: ' . $tituloPasta . '" style="font-size:12px;white-space:nowrap;">';
+            echo '          <span class="glyphicon glyphicon-folder-open"></span> Abrir pasta';
+            echo '      </a>';
+        }
+        echo '  </div>';
         echo '  <div id="' . $idGrupo . '" class="collapse">';
 
         foreach ($grupo['pdfs'] as $pdf) {

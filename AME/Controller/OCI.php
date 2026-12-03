@@ -496,8 +496,10 @@ class OCI {
        $procedPrincipal = $params[5];  
        $cidPrincipal = Functions::cleanString($params[6]); 
        $cidSecundario = Functions::cleanString($params[7]);  
-       
-       Daooci::saveToList($medico, $idPac, $data, $procedPrincipal, $cidPrincipal, $cidSecundario);
+
+       $resultado = Daooci::saveToList($medico, $idPac, $data, $procedPrincipal, $cidPrincipal, $cidSecundario);
+       header('Content-Type: application/json; charset=utf-8');
+       echo json_encode($resultado ?: array('erro' => false), JSON_UNESCAPED_UNICODE);
     }  
     
      public function loadFila($params){          

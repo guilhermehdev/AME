@@ -6,6 +6,13 @@
     var pastaOciHandle = null;
     var diretoriosOci = {};
 
+    function normalizarNomeDiretorio(nome) {
+        return String(nome || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+    }
+
     function mostrarStatus(mensagem, tipo) {
         var $status = $('.serpro-status');
 
@@ -143,18 +150,44 @@
     }
 
     async function obterDiretorioOci(diretorioBase, pasta) {
-        var chavePasta = String(pasta || '');
-        if (diretoriosOci[chavePasta]) {
-            return diretoriosOci[chavePasta];
-        }
-
-        var diretorio = diretorioBase;
-        var partes = chavePasta
+        var partes = String(pasta || '')
             .replace(/\\/g, '/')
             .split('/')
             .filter(function (parte) {
                 return parte && parte !== '.' && parte !== '..';
             });
+
+        // O seletor de pastas do Chrome costuma reabrir a última pasta usada.
+        // Se o médico escolheu novamente uma pasta que já corresponde ao
+        // início da estrutura relativa, não devemos criar MÉDICO\MÉDICO\... .
+        var nomeDiretorioBase = normalizarNomeDiretorio(diretorioBase && diretorioBase.name);
+        if (nomeDiretorioBase) {
+            var indiceBase = -1;
+
+            for (var indiceBaseAtual = 0; indiceBaseAtual < partes.length; indiceBaseAtual++) {
+                if (normalizarNomeDiretorio(partes[indiceBaseAtual]) === nomeDiretorioBase) {
+                    indiceBase = indiceBaseAtual;
+                    break;
+                }
+            }
+
+            if (indiceBase >= 0) {
+                partes = partes.slice(indiceBase + 1);
+
+                // Também elimina repetições antigas já criadas pelo problema,
+                // como MÉDICO\MÉDICO\15-09-2026.
+                while (partes.length && normalizarNomeDiretorio(partes[0]) === nomeDiretorioBase) {
+                    partes.shift();
+                }
+            }
+        }
+
+        var chavePasta = partes.join('/');
+        if (diretoriosOci[chavePasta]) {
+            return diretoriosOci[chavePasta];
+        }
+
+        var diretorio = diretorioBase;
 
         for (var indice = 0; indice < partes.length; indice++) {
             diretorio = await diretorio.getDirectoryHandle(partes[indice], { create: true });

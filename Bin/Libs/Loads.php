@@ -58,7 +58,9 @@ class Loads implements IPrivateTO {
             sort($filenames);
 
             foreach($filenames as $filename) {
-                    $js .= "<script src=\"" . URL_ROOT . "js/" . $filename . 
+                    $versao = @filemtime(JS_PATH . $filename);
+                    $parametroVersao = $versao ? '?v=' . $versao : '';
+                    $js .= "<script src=\"" . URL_ROOT . "js/" . $filename . $parametroVersao .
                     "\" type=\"text/javascript\"></script>" . "\n";
             }
             

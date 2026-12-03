@@ -421,12 +421,72 @@ WHERE serv_oci.id_serv ={$idUser}", "ORDER BY cod_oci_principal.id");
         return $secs;
     }  
     
+      public static function validarRestricaoOci($idPac, $data, $procedPrincipal) {
+        $sql = "SELECT pacientes.dtnasc, cod_oci_principal.abrev AS procedimento
+                FROM pacientes
+                JOIN cod_oci_principal ON cod_oci_principal.id = :PROCEDPRINCIPAL
+                WHERE pacientes.id = :IDPAC
+                LIMIT 1";
+        $ds = Maincontroller::doQuery($sql, array(
+            'PROCEDPRINCIPAL' => $procedPrincipal,
+            'IDPAC' => $idPac
+        ));
+
+        $paciente = $ds ? $ds->fetch(PDO::FETCH_ASSOC) : false;
+        if (!$paciente) {
+            return array(
+                'erro' => true,
+                'mensagem' => 'Não foi possível validar o paciente selecionado.'
+            );
+        }
+
+        // O campo abrev é o texto exibido no combobox e começa pelo código da OCI.
+        $codigoProcedimento = preg_replace('/\D+/', '', (string)$paciente['procedimento']);
+        if (substr($codigoProcedimento, 0, 10) !== '0902010026') {
+            return null;
+        }
+
+        $dataNascimento = DateTime::createFromFormat('Y-m-d', substr((string)$paciente['dtnasc'], 0, 10));
+        $dataOci = DateTime::createFromFormat('Y-m-d', Functions::ENdateFormat($data));
+
+        if (!$dataNascimento || !$dataOci) {
+            return array(
+                'erro' => true,
+                'mensagem' => 'Não foi possível validar a idade do paciente para a data da OCI.'
+            );
+        }
+
+        if ($dataOci < $dataNascimento) {
+            return array(
+                'erro' => true,
+                'mensagem' => 'A data da OCI não pode ser anterior à data de nascimento do paciente.'
+            );
+        }
+
+        $idade = $dataNascimento->diff($dataOci)->y;
+        if ($idade < 9) {
+            return array(
+                'erro' => true,
+                'mensagem' => 'A OCI de Oftalmologia (0902010026) não pode ser lançada para paciente menor de 9 anos. Idade na data da OCI: ' . $idade . ' ano(s).'
+            );
+        }
+
+        return null;
+    }
+
       public static function saveToList($medico,$idPac,$data,$procedPrincipal,$cidPrincipal,$cidSecundario) {
-         $sql = "INSERT INTO oci_fila (id_medico_solicitante, id_paciente, data, cod_proced_principal,cid_principal,cid_secundario) VALUES (:MEDICO,:IDPAC,:DATA,:PROCEDPRINCIPAL,:CIDPRINCIPAL,:CIDSECUNDARIO)";            
-        if(Maincontroller::doQuery($sql,array('MEDICO'=>$medico,'IDPAC'=>$idPac,'DATA'=>Functions::ENdateFormat($data),'PROCEDPRINCIPAL'=>$procedPrincipal,'CIDPRINCIPAL'=>$cidPrincipal,'CIDSECUNDARIO'=>$cidSecundario))){
-           
-        } 
-    } 
+        $validacao = self::validarRestricaoOci($idPac, $data, $procedPrincipal);
+        if (is_array($validacao) && !empty($validacao['erro'])) {
+            return $validacao;
+        }
+
+        $sql = "INSERT INTO oci_fila (id_medico_solicitante, id_paciente, data, cod_proced_principal,cid_principal,cid_secundario) VALUES (:MEDICO,:IDPAC,:DATA,:PROCEDPRINCIPAL,:CIDPRINCIPAL,:CIDSECUNDARIO)";
+        $salvo = Maincontroller::doQuery($sql,array('MEDICO'=>$medico,'IDPAC'=>$idPac,'DATA'=>Functions::ENdateFormat($data),'PROCEDPRINCIPAL'=>$procedPrincipal,'CIDPRINCIPAL'=>$cidPrincipal,'CIDSECUNDARIO'=>$cidSecundario));
+
+        return $salvo
+            ? array('erro' => false)
+            : array('erro' => true, 'mensagem' => 'Não foi possível adicionar o paciente à OCI.');
+    }
     
     public function saveProcedSec($params) {       
         $idPac = $params[2];

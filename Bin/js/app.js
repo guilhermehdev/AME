@@ -96,6 +96,61 @@ $(document).on('click', '#btn-toggle-dark-theme', function (evento) {
     });
 });
 
+$(document).on('click', '.btn-abrir-pasta-oci', function (evento) {
+    evento.preventDefault();
+
+    var $botao = $(this);
+    var urlPasta = $botao.attr('href') || '';
+    var caminhoPasta = $botao.attr('data-pasta-unc') || '';
+
+    // O Chrome normalmente bloqueia a abertura direta de file:// a partir de
+    // uma página HTTPS. Ainda tentamos abrir a pasta, mas deixamos o caminho
+    // UNC pronto para o usuário abrir no Explorador de Arquivos.
+    if (urlPasta) {
+        try {
+            window.open(urlPasta, '_blank');
+        } catch (erro) {
+            // O fallback abaixo continua disponível mesmo quando a abertura é bloqueada.
+        }
+    }
+
+    if (!caminhoPasta) {
+        messagesHandler('{"action":"modal","content":"Não foi possível identificar a pasta dos PDFs.","typemsg":"danger"}');
+        return;
+    }
+
+    var copiarCaminho = function () {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(caminhoPasta);
+                return;
+            }
+
+            var $campo = $('<textarea></textarea>')
+                .val(caminhoPasta)
+                .css({ position: 'fixed', left: '-9999px', top: '0' })
+                .appendTo('body');
+            $campo[0].select();
+            document.execCommand('copy');
+            $campo.remove();
+        } catch (erro) {
+            // O caminho continuará visível na mensagem para cópia manual.
+        }
+    };
+
+    copiarCaminho();
+
+    var caminhoSeguro = $('<div></div>').text(caminhoPasta).html();
+    BootstrapDialog.alert({
+        cssClass: 'sm-dialog',
+        title: 'Pasta dos PDFs',
+        type: BootstrapDialog.TYPE_INFO,
+        message: '<p>O Chrome bloqueia a abertura automática de pastas do Windows nesta página.</p>' +
+            '<p>O caminho foi copiado. Abra o Explorador de Arquivos, pressione <strong>Ctrl + L</strong> e cole:</p>' +
+            '<p><code style="display:block;word-break:break-all;text-align:left;">' + caminhoSeguro + '</code></p>'
+    });
+});
+
     
 function carregarEventosDashboard(dataIni, dataFim, seletor, callback) {
     $(seletor).load(GLOBAL_URL + 'GestaoAgenda/getEventosDashboard/' + dataIni + '/' + dataFim,
@@ -415,6 +470,46 @@ function carregarPdfsOci() {
     }
 
     tentarCarregar();
+}
+
+function idadeNaDataOci(dataNascimento, dataReferencia) {
+    var nascimentoPartes = String(dataNascimento || '').split('/');
+    var referenciaPartes = String(dataReferencia || '').split('/');
+
+    if (nascimentoPartes.length !== 3 || referenciaPartes.length !== 3) {
+        return null;
+    }
+
+    var nascimento = new Date(
+        parseInt(nascimentoPartes[2], 10),
+        parseInt(nascimentoPartes[1], 10) - 1,
+        parseInt(nascimentoPartes[0], 10)
+    );
+    var referencia = new Date(
+        parseInt(referenciaPartes[2], 10),
+        parseInt(referenciaPartes[1], 10) - 1,
+        parseInt(referenciaPartes[0], 10)
+    );
+
+    if (isNaN(nascimento.getTime()) || isNaN(referencia.getTime()) || referencia < nascimento) {
+        return null;
+    }
+
+    var idade = referencia.getFullYear() - nascimento.getFullYear();
+    var aniversarioAindaNaoCompleto =
+        referencia.getMonth() < nascimento.getMonth() ||
+        (referencia.getMonth() === nascimento.getMonth() && referencia.getDate() < nascimento.getDate());
+
+    if (aniversarioAindaNaoCompleto) {
+        idade--;
+    }
+
+    return idade;
+}
+
+function codigoOciSelecionada() {
+    var texto = $('#slct-oci-proced option:selected').text() || '';
+    return texto.replace(/\D/g, '').substring(0, 10);
 }
 
 $(document).on('click', '#btn-menu-oci', function () {
@@ -2549,17 +2644,49 @@ $(document).on('click', '#btn-add-oci', function () {
         return;
 
     } else {
+        var codigoProcedimento = codigoOciSelecionada();
+        if (codigoProcedimento === '0902010026') {
+            var idadePaciente = idadeNaDataOci($('#inp-cad-dtnasc').val(), $('#dtp-data-oci').val());
+
+            if (idadePaciente !== null && idadePaciente < 9) {
+                BootstrapDialog.alert({
+                    cssClass: 'sm-dialog',
+                    type: BootstrapDialog.TYPE_WARNING,
+                    title: 'OCI não permitida',
+                    message: 'A OCI de Oftalmologia (0902010026) não pode ser lançada para paciente menor de 9 anos. Idade na data da OCI: ' + idadePaciente + ' ano(s).'
+                });
+                return;
+            }
+        }
+
         $.ajax({
             type: 'GET',
+            dataType: 'json',
             url: GLOBAL_URL + url + eachParams(params),
-            success: function () {
-                // messagesHandler('{"action":"modal","content":"Salvo com sucesso!","typemsg":"success"}');
+            success: function (resposta) {
+                if (resposta && resposta.erro) {
+                    BootstrapDialog.alert({
+                        cssClass: 'sm-dialog',
+                        type: BootstrapDialog.TYPE_WARNING,
+                        title: 'OCI não permitida',
+                        message: resposta.mensagem || 'O paciente não atende aos critérios desta OCI.'
+                    });
+                    return;
+                }
+
+                $('#proceds-secs').html('');
+                setTimeout(function () {
+                    $('#container-fila-oci').load(GLOBAL_URL + 'OCI/loadFila/' + validateData($('[name=dtp-data-oci]').val(), 'BR', 'EN') + '/' + $('#inp-medico').val() + '/' + $('#slct-oci-proced').val());
+                }, 1);
+            },
+            error: function () {
+                BootstrapDialog.alert({
+                    cssClass: 'sm-dialog',
+                    type: BootstrapDialog.TYPE_DANGER,
+                    title: 'Erro ao adicionar OCI',
+                    message: 'Não foi possível validar ou adicionar o paciente à OCI.'
+                });
             }
-        }).done(function () {
-            $('#proceds-secs').html('');
-            setTimeout(function () {
-                $('#container-fila-oci').load(GLOBAL_URL + 'OCI/loadFila/' + validateData($('[name=dtp-data-oci]').val(), 'BR', 'EN') + '/' + $('#inp-medico').val() + '/' + $('#slct-oci-proced').val());
-            }, 1);
         });
     }
 }

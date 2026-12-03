@@ -202,13 +202,13 @@ class AppController implements IPrivateTO {
 
                     <div id=\"collapse9\" class=\"panel-collapse collapse\">
                         <div class=\"panel-body\">
-                            <table class=\"table\">
-                                <tr>
-                                    <td>
-                                       {$f->button("button", "btn btn-link call-data", "btn-menu-oci", "btn-menu-oci", "OCI/impressos", "<span class=\"glyphicon glyphicon-file text-primary\"></span> OCI", null,"header")}
-                                    </td>
-                                </tr> 
-                                  <tr>
+                            <table class=\"table\">";
+//                                <tr>
+//                                    <td>
+//                                       {$f->button("button", "btn btn-link call-data", "btn-menu-oci", "btn-menu-oci", "OCI/impressos", "<span class=\"glyphicon glyphicon-file text-primary\"></span> OCI", null,"header")}
+//                                    </td>
+//                                </tr> 
+            $menu .= "<tr>
                                     <td>
                                        {$f->button("button", "btn btn-link call-data", "btn-menu-fisio", "btn-menu-fisio", "Reports/printReception", "<span class=\"glyphicon glyphicon-file text-primary\"></span> Recepção", null,"header")}
                                     </td>
