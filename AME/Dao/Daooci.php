@@ -480,41 +480,101 @@ WHERE serv_oci.id_serv ={$idUser}", "ORDER BY cod_oci_principal.id");
             return $validacao;
         }
 
-        $sql = "INSERT INTO oci_fila (id_medico_solicitante, id_paciente, data, cod_proced_principal,cid_principal,cid_secundario) VALUES (:MEDICO,:IDPAC,:DATA,:PROCEDPRINCIPAL,:CIDPRINCIPAL,:CIDSECUNDARIO)";
-        $salvo = Maincontroller::doQuery($sql,array('MEDICO'=>$medico,'IDPAC'=>$idPac,'DATA'=>Functions::ENdateFormat($data),'PROCEDPRINCIPAL'=>$procedPrincipal,'CIDPRINCIPAL'=>$cidPrincipal,'CIDSECUNDARIO'=>$cidSecundario));
+        $dataOci = Functions::ENdateFormat($data);
+        $params = array(
+            'MEDICO' => $medico,
+            'IDPAC' => $idPac,
+            'DATA' => $dataOci,
+            'PROCEDPRINCIPAL' => $procedPrincipal,
+            'CIDPRINCIPAL' => $cidPrincipal,
+            'CIDSECUNDARIO' => $cidSecundario
+        );
 
-        return $salvo
-            ? array('erro' => false)
-            : array('erro' => true, 'mensagem' => 'Não foi possível adicionar o paciente à OCI.');
+        $sql = "INSERT INTO oci_fila
+                    (id_medico_solicitante, id_paciente, data, cod_proced_principal, cid_principal, cid_secundario)
+                SELECT :MEDICO, :IDPAC, :DATA, :PROCEDPRINCIPAL, :CIDPRINCIPAL, :CIDSECUNDARIO";
+
+        // ID 5 é a OCI de Ortopedia (0903010011), que recebe secundários no cadastro web.
+        if ((int)$procedPrincipal === 5) {
+            $sql .= " WHERE EXISTS (
+                        SELECT 1 FROM procedimentos_secundarios sec
+                        JOIN cod_oci_secundario catalogo ON catalogo.cod = sec.cod_proced_secundario
+                        WHERE sec.id_paciente = :PACIENTE_SECUNDARIO
+                          AND sec.medico_solicitante = :MEDICO_SECUNDARIO
+                          AND sec.data = :DATA_SECUNDARIO
+                          AND sec.num_apac IS NULL
+                          AND sec.qtd > 0
+                          AND catalogo.id_cod_principal = :OCI_SECUNDARIO
+                      )";
+            $params['PACIENTE_SECUNDARIO'] = $idPac;
+            $params['MEDICO_SECUNDARIO'] = $medico;
+            $params['DATA_SECUNDARIO'] = $dataOci;
+            $params['OCI_SECUNDARIO'] = $procedPrincipal;
+        }
+
+        $salvo = Maincontroller::doQuery($sql, $params);
+        if (!$salvo) {
+            return array('erro' => true, 'mensagem' => 'Não foi possível adicionar o paciente à OCI.');
+        }
+        if ($salvo->rowCount() === 0) {
+            return array(
+                'erro' => true,
+                'codigo' => 'ortopedia_sem_secundario',
+                'mensagem' => 'Nenhum procedimento secundário foi incluído para esta OCI de Ortopedia. Selecione e inclua pelo menos um exame antes de adicionar o paciente à OCI.'
+            );
+        }
+
+        return array('erro' => false);
     }
     
-    public function saveProcedSec($params) {       
-        $idPac = $params[2];
-        $procedSec = $params[3];
-        $qtd = $params[4];
-        $cbo = $params[5];
-        $sus = $params[6];
-        $data = Functions::ENdateFormat($params[7]);    
-        
-         $sql = "INSERT INTO procedimentos_secundarios (id_paciente, cod_proced_secundario, qtd, cbo,medico_solicitante,data) VALUES (:IDPAC,:CODPROCED,:QTD,:CBO,:SUS,:DATA)";            
-        if(Maincontroller::doQuery($sql,array('IDPAC'=>$idPac,'CODPROCED'=>$procedSec,'QTD'=>$qtd,'CBO'=>$cbo,'SUS'=>$sus,'DATA'=>$data))){
-           
-        } 
-    } 
+    public static function saveProcedSec($idPac, $procedimento, $codigo, $qtd, $medico, $data) {
+        $sql = "INSERT INTO procedimentos_secundarios
+                    (id_paciente, cod_proced_secundario, qtd, cbo, medico_solicitante, data)
+                SELECT :IDPAC, catalogo.cod, :QTD, :CBO, :SUS, :DATA
+                FROM cod_oci_secundario catalogo
+                WHERE catalogo.cod = :CODIGO AND catalogo.id_cod_principal = :PROCEDIMENTO
+                  AND NOT EXISTS (
+                      SELECT 1 FROM procedimentos_secundarios pendente
+                      WHERE pendente.id_paciente = :IDPAC_EXISTENTE
+                        AND pendente.medico_solicitante = :SUS_EXISTENTE
+                        AND pendente.data = :DATA_EXISTENTE
+                        AND pendente.cod_proced_secundario = catalogo.cod
+                        AND pendente.num_apac IS NULL
+                  )
+                LIMIT 1";
+        $stmt = Maincontroller::doQuery($sql, array(
+            'IDPAC' => $idPac,
+            'QTD' => $qtd,
+            'CBO' => (string)$medico['cbo'],
+            'SUS' => $medico['SUS'],
+            'DATA' => $data,
+            'CODIGO' => $codigo,
+            'PROCEDIMENTO' => $procedimento,
+            'IDPAC_EXISTENTE' => $idPac,
+            'SUS_EXISTENTE' => $medico['SUS'],
+            'DATA_EXISTENTE' => $data
+        ));
+
+        if (!$stmt) {
+            return array('erro' => true, 'mensagem' => 'Não foi possível gravar o procedimento secundário.');
+        }
+        if ($stmt->rowCount() === 0) {
+            return array('erro' => true, 'mensagem' => 'Este procedimento já foi adicionado ou não pertence à OCI selecionada.');
+        }
+
+        return array('erro' => false);
+    }
     
-     public static function loadProcedSec($data,$idPac ,$medico) {      
-        $sql = "SELECT procedimentos_secundarios.id, cod_oci_secundario.cod,cod_oci_secundario.descricao,procedimentos_secundarios.qtd,procedimentos_secundarios.cbo
-        FROM procedimentos_secundarios
-        JOIN cod_oci_secundario ON procedimentos_secundarios.cod_proced_secundario = cod_oci_secundario.cod 
-        WHERE procedimentos_secundarios.data='{$data}' 
-        AND procedimentos_secundarios.id_paciente ={$idPac}
-        AND procedimentos_secundarios.medico_solicitante='{$medico}'";
-        $ds = Maincontroller::doQuery($sql);        
-        $arr = array();        
-        while($proceds = $ds->fetch(PDO::FETCH_ASSOC)){
-            $arr[] = $proceds;
-        }                
-        return $arr;
+     public static function loadProcedSec($data, $idPac, $medico, $finalizados = false) {
+        $vinculoApac = $finalizados ? 'IS NOT NULL' : 'IS NULL';
+        $sql = "SELECT DISTINCT sec.id, catalogo.cod, catalogo.descricao, sec.qtd, sec.cbo
+                FROM procedimentos_secundarios sec
+                JOIN cod_oci_secundario catalogo ON sec.cod_proced_secundario = catalogo.cod
+                WHERE sec.data = :DATA AND sec.id_paciente = :IDPAC AND sec.medico_solicitante = :MEDICO
+                  AND sec.num_apac {$vinculoApac}
+                ORDER BY sec.id";
+        $ds = Maincontroller::doQuery($sql, array('DATA' => $data, 'IDPAC' => $idPac, 'MEDICO' => $medico));
+        return $ds ? $ds->fetchAll(PDO::FETCH_ASSOC) : array();
      }
      
       public static function loadFila($data,$medico,$proced) {      
@@ -1041,7 +1101,7 @@ WHERE serv_oci.id_serv ={$idUser}", "ORDER BY cod_oci_principal.id");
      }
      
      public static function delProced($idProced){         
-        $sql = "DELETE FROM procedimentos_secundarios WHERE id=:ID";      
+        $sql = "DELETE FROM procedimentos_secundarios WHERE id=:ID AND num_apac IS NULL";
         return Maincontroller::doQuery($sql,array('ID'=>$idProced),null,"Erro"); 
     }    
     

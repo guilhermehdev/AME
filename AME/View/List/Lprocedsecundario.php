@@ -21,7 +21,8 @@ echo
 
     foreach ($proceds as $p) {              
         echo            
-           "<td style=\"padding:7px;\">{$p['cod']}</td>
+           "<tr>
+            <td style=\"padding:7px;\">{$p['cod']}</td>
             <td style=\"padding:7px;\">{$p['qtd']}</td>
             <td style=\"padding:7px;\">{$p['descricao']}</td>           
             <td style=\"padding:7px;\">{$p['cbo']}</td>
@@ -33,4 +34,4 @@ echo
     echo "     
     </tbody>
 </table>";
-} 
+}

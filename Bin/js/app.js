@@ -29,6 +29,7 @@ $(document).ready(function () {
         cache: false,
     });
     GLOBAL_URL = $('#URL').val();
+    inicializarProcedimentoOci();
 }); 
 
 function atualizarBotaoTema(darkTheme) {
@@ -444,6 +445,8 @@ function carregarPdfsOci() {
         var medico = $('#inp-medico').val();
 
         if ($container.length) {
+            inicializarProcedimentoOci();
+
             function atualizarBadge() {
                 $('#badge-pdfs-oci').text($container.find('.pdf-oci-item').length);
             }
@@ -470,6 +473,52 @@ function carregarPdfsOci() {
     }
 
     tentarCarregar();
+}
+
+function inicializarProcedimentoOci() {
+    var $select = $('#slct-oci-proced');
+
+    if (!$select.length || $select.data('oci-inicializado')) {
+        return;
+    }
+
+    $select.data('oci-inicializado', true);
+    carregarCamposProcedimentoOci($select);
+}
+
+function carregarCamposProcedimentoOci($procedimento) {
+    var idOCI = $procedimento.val();
+    var $cids = $('#slct-oci-cid, #slct-oci-cid-sec');
+    var consulta = $procedimento.data('consulta-cids');
+    if (consulta) consulta.abort();
+
+    $cids.empty().append(new Option(idOCI ? 'Carregando CIDs...' : '--------------', ''));
+
+    var permiteSecundarios = idOCI === '5';
+    $('#slct-oci-proced-sec, #inp-qtd-proced-sec').prop('disabled', !permiteSecundarios);
+    var $adicionar = $('#btn-add-proced-sec');
+    $adicionar.prop('disabled', !permiteSecundarios || !!$adicionar.data('salvando'));
+    $('#slct-oci-proced-sec').empty().append(new Option('--------------', ''));
+
+    if (!idOCI) return;
+
+    $procedimento.data('consulta-cids', $.getJSON(GLOBAL_URL + 'OCI/getCID/' + idOCI)
+        .done(function (cids) {
+            var options = [new Option(cids.length ? '--------------' : 'Nenhum CID disponível', '')];
+            cids.forEach(function (cid) {
+                options.push(new Option(cid.descricao, cid.id));
+            });
+            $cids.empty().append(options);
+        })
+        .fail(function (xhr, status) {
+            if (status !== 'abort') {
+                $cids.empty().append(new Option('Não foi possível carregar os CIDs', ''));
+            }
+        }));
+
+    if (permiteSecundarios) {
+        populateSelect(GLOBAL_URL + 'OCI/getProcedSec/' + idOCI, 'slct-oci-proced-sec', 'descricao');
+    }
 }
 
 function idadeNaDataOci(dataNascimento, dataReferencia) {
@@ -2167,6 +2216,7 @@ $(document).on('click', '#btn-submit-paciente-modal', function () {
                             $('#inp-cad-dtnasc').val(
                                 validateData(paciente.dtnasc, 'EN', 'BR') || paciente.dtnasc || ''
                             );
+                            atualizarListaProcedimentosSecundariosOci();
                         }
                     } catch (e) {
                         console.error('Não foi possível carregar o paciente recém-cadastrado na OCI.', e);
@@ -2393,6 +2443,7 @@ $(document).on('click', '[name=btn-select-paciente]', function () {
     $('#inp-id').val(id);
     $('#inp-nome').val(params['nome']);
     $('#inp-cad-dtnasc').val(validateData(params['dtnasc'], 'EN', 'BR'));
+    atualizarListaProcedimentosSecundariosOci();
     $('#inp-pront').val(params['pront']);
     $('#inp-cpf').val(formatarCPF(params['cpf']));
     $('#inp-tel').val(params['contato']);
@@ -2571,57 +2622,94 @@ $(document).on('change', '#slct-espec-encaixe', function (
     populateSelect(GLOBAL_URL + url + '/' + idEspec, 'slct-prof-encaixe', 'nome');
 });
 
-$(document).on('change', '#slct-oci-proced', function (
-        event
-        ) {
-    event.preventDefault;
-    let url = $(this).attr('href');
-    let idOCI = $(this).val();
+function contextoProcedimentosSecundariosOci() {
+    var data = validateData($('#dtp-data-oci').val(), 'BR', 'EN');
+    var paciente = $('#inp-id').val();
+    var medico = $('#inp-medico').val();
+    return data && paciente && medico && $('#slct-oci-proced').val() === '5'
+        ? GLOBAL_URL + 'OCI/loadProcedSec/' + data + '/' + paciente + '/' + medico
+        : '';
+}
 
-    populateSelect(GLOBAL_URL + url + '/' + idOCI, 'slct-oci-cid', 'descricao');
-    populateSelect(GLOBAL_URL + url + '/' + idOCI, 'slct-oci-cid-sec', 'descricao');
-    populateSelect(GLOBAL_URL + 'OCI/getProcedSec/' + idOCI, 'slct-oci-proced-sec', 'descricao');
-});
+function atualizarListaProcedimentosSecundariosOci() {
+    var $lista = $('#proceds-secs');
+    var url = contextoProcedimentosSecundariosOci();
+    var consulta = $lista.data('consulta-procedimentos');
+    if (consulta) consulta.abort();
+    $lista.empty();
 
-$(document).on('click', '#btn-add-proced-sec', function () {
-    var url = $(this).attr('href') + '/';
-    var params = $(this).data('params');
-
-    if ($('#inp-id').val() == '') {
-        messagesHandler('{"action":"modal","content":"Selecione um <strong>Paciente </strong>","typemsg":"danger"}');
-        return;
-
-    } else if ($('#dtp-data-oci').val() == '') {
-        messagesHandler('{"action":"modal","content":"Verificar campo <strong>Data da OCI </strong>","typemsg":"danger"}');
-        return;
-
-    } else if ($('#slct-oci-proced').val() == '') {
-        messagesHandler('{"action":"modal","content":"Selecione um  <strong>Procedimento </strong>","typemsg":"danger"}');
-        return;
-
-    } else if ($('#slct-oci-proced-sec').val() == '') {
-        messagesHandler('{"action":"modal","content":"Selecione um <strong>Procedimento Secundário </strong>","typemsg":"danger"}');
-        return;
-
-    } else {
-        $.ajax({
-            type: 'GET',
-            url: GLOBAL_URL + url + eachParams(params),
-            success: function () {
-                // messagesHandler('{"action":"modal","content":"Salvo com sucesso!","typemsg":"success"}');
-            }
-        }).done(function () {
-            setTimeout(function () {
-                $('#proceds-secs').load(GLOBAL_URL + 'OCI/loadProcedSec/' + validateData($('[name=dtp-data-oci]').val(), 'BR', 'EN') + '/' + $('#inp-id').val() + '/' + $('#inp-medico').val());
-            }, 1);
-        });
+    if (url) {
+        $lista.data('consulta-procedimentos', $.get(url).done(function (html) {
+            if (contextoProcedimentosSecundariosOci() === url) $lista.html(html);
+        }));
     }
 }
-);
+
+function avisarProcedimentoSecundarioOci(mensagem) {
+    BootstrapDialog.alert({
+        cssClass: 'sm-dialog',
+        title: 'Procedimento secundário',
+        type: BootstrapDialog.TYPE_WARNING,
+        message: mensagem
+    });
+}
+
+$(document).on('click', '#btn-add-proced-sec', function () {
+    var $botao = $(this);
+    var $select = $('#slct-oci-proced-sec');
+    var $quantidade = $('#inp-qtd-proced-sec');
+    var dados = {
+        idPac: $('#inp-id').val(),
+        data: validateData($('#dtp-data-oci').val(), 'BR', 'EN'),
+        procedimento: $('#slct-oci-proced').val(),
+        codigo: $select.val(),
+        qtd: $quantidade.val()
+    };
+
+    if (!dados.idPac || !dados.data || !dados.codigo || !/^\d+$/.test(dados.qtd) ||
+        dados.qtd < 1 || dados.qtd > 100) {
+        avisarProcedimentoSecundarioOci('Selecione o paciente, informe uma data válida, escolha o procedimento e indique uma quantidade entre 1 e 100.');
+        return;
+    }
+
+    var contexto = contextoProcedimentosSecundariosOci();
+    if (!contexto || $botao.data('salvando')) return;
+
+    var $adicionarOci = $('#btn-add-oci');
+    $botao.data('salvando', true).prop('disabled', true);
+    $adicionarOci.prop('disabled', true);
+
+    $.ajax({
+        type: 'POST',
+        dataType: 'json',
+        url: GLOBAL_URL + 'OCI/saveProcedSec',
+        data: dados
+    }).done(function (resposta) {
+        if (resposta.erro) {
+            avisarProcedimentoSecundarioOci(resposta.mensagem);
+            return;
+        }
+        if (contextoProcedimentosSecundariosOci() === contexto) {
+            if ($select.val() === dados.codigo) {
+                $select.val('');
+                $quantidade.val(1);
+            }
+            atualizarListaProcedimentosSecundariosOci();
+        }
+    }).fail(function (xhr) {
+        var resposta = xhr.responseJSON;
+        avisarProcedimentoSecundarioOci(resposta && resposta.mensagem
+            ? resposta.mensagem : 'Não foi possível gravar o procedimento secundário.');
+    }).always(function () {
+        $botao.removeData('salvando').prop('disabled', $('#slct-oci-proced').val() !== '5');
+        $adicionarOci.prop('disabled', false);
+    });
+});
 
 $(document).on('click', '#btn-add-oci', function () {
     var url = $(this).attr('href') + '/';
     var params = $(this).data('params');
+    var pacienteEnviado = $('#inp-id').val();
 
     if ($('#inp-cad-dtnasc').val() == '') {
         messagesHandler('{"action":"modal","content":"Verificar campo <strong>Nascimento </strong>","typemsg":"danger"}');
@@ -2668,13 +2756,24 @@ $(document).on('click', '#btn-add-oci', function () {
                     BootstrapDialog.alert({
                         cssClass: 'sm-dialog',
                         type: BootstrapDialog.TYPE_WARNING,
-                        title: 'OCI não permitida',
-                        message: resposta.mensagem || 'O paciente não atende aos critérios desta OCI.'
+                        title: resposta.codigo === 'ortopedia_sem_secundario' ? 'Procedimento secundário obrigatório' : 'OCI não permitida',
+                        message: resposta.mensagem || 'O paciente não atende aos critérios desta OCI.',
+                        onhidden: function () {
+                            if (resposta.codigo === 'ortopedia_sem_secundario') {
+                                $('#slct-oci-proced-sec').focus();
+                            }
+                        }
                     });
                     return;
                 }
 
-                $('#proceds-secs').html('');
+                if ($('#inp-id').val() === pacienteEnviado) {
+                    $('#inp-id, #inp-cad-dtnasc, #inp-nome').val('');
+                    $('#slct-oci-cid, #slct-oci-cid-sec, #slct-oci-proced-sec').val('');
+                    $('#inp-qtd-proced-sec').val(1);
+                    atualizarListaProcedimentosSecundariosOci();
+                    $('#inp-cad-dtnasc').focus();
+                }
                 setTimeout(function () {
                     $('#container-fila-oci').load(GLOBAL_URL + 'OCI/loadFila/' + validateData($('[name=dtp-data-oci]').val(), 'BR', 'EN') + '/' + $('#inp-medico').val() + '/' + $('#slct-oci-proced').val());
                 }, 1);
@@ -2975,24 +3074,19 @@ $(document).on('change', '#slct-espec-whatsapp', function (
     let espec = $(this).val();
 });
 
-$(document).on('change', '#slct-oci-proced', function (event) {
-    event.preventDefault;
+$(document).on('change', '#slct-oci-proced', function () {
+    var $procedimento = $(this);
+    $procedimento.data('oci-inicializado', true);
+    carregarCamposProcedimentoOci($procedimento);
     setTimeout(function () {
         $('#container-fila-oci').load(GLOBAL_URL + 'OCI/loadFila/' + validateData($('[name=dtp-data-oci]').val(), 'BR', 'EN') + '/' + $('#inp-medico').val() + '/' + $('#slct-oci-proced').val());
     }, 1);
-    if ($(this).val() == 5) {
-        $("#slct-oci-proced-sec").prop("disabled", false);
-        $("#inp-qtd-proced-sec").prop("disabled", false);
-        $("#btn-add-proced-sec").prop("disabled", false);
-    } else {
-        $("#slct-oci-proced-sec").prop("disabled", true);
-        $("#inp-qtd-proced-sec").prop("disabled", true);
-        $("#btn-add-proced-sec").prop("disabled", true);
-    }
+    atualizarListaProcedimentosSecundariosOci();
 });
 
 $(document).on('change', '#dtp-data-oci', function (event) {
     event.preventDefault;
+    atualizarListaProcedimentosSecundariosOci();
     setTimeout(function () {
         $('#container-fila-oci').load(GLOBAL_URL + 'OCI/loadFila/' + validateData($('[name=dtp-data-oci]').val(), 'BR', 'EN') + '/' + $('#inp-medico').val() + '/' + $('#slct-oci-proced').val());
     }, 1);

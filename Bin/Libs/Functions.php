@@ -518,12 +518,12 @@ public static function removeParentheses($param) {
                         $title = "";
                     }
 
-                    $option.= "<option value=\"" . $value->$data_value . "\" title=\"{$title}\">" . $displayMenber . "</option>";
-                                       
                     if($value->$data_value == $opt_selected){
                         $newValue = $value->$data_value;
                         $newDisplay = $displayMenber;
                         $newTitle = $title;
+                    } else {
+                        $option.= "<option value=\"" . $value->$data_value . "\" title=\"{$title}\">" . $displayMenber . "</option>";
                     }
                 }
             }

@@ -546,18 +546,41 @@ class OCI {
         $view->renderize(APP_VIEW_LIST,true);
     }
     
+    public function saveProcedSec() {
+        header('Content-Type: application/json; charset=utf-8');
+        $sessao = AppController::checkSession();
+        if (!$sessao || empty($sessao['id'])) {
+            http_response_code(401);
+            echo json_encode(array('erro' => true, 'mensagem' => 'Sessão expirada. Faça login novamente.'));
+            return;
+        }
+
+        $servidores = Daooci::getCBO($sessao['id']);
+        $medico = isset($servidores[0]) ? $servidores[0] : array();
+        $idPac = filter_input(INPUT_POST, 'idPac', FILTER_VALIDATE_INT);
+        $procedimento = filter_input(INPUT_POST, 'procedimento', FILTER_VALIDATE_INT);
+        $codigo = filter_input(INPUT_POST, 'codigo', FILTER_UNSAFE_RAW);
+        $qtd = filter_input(INPUT_POST, 'qtd', FILTER_VALIDATE_INT);
+        $data = filter_input(INPUT_POST, 'data', FILTER_UNSAFE_RAW);
+        $dataOci = is_string($data) ? DateTime::createFromFormat('!Y-m-d', $data) : false;
+
+        if (empty($medico['SUS']) || $idPac < 1 || $procedimento !== 5 ||
+            !is_string($codigo) || !preg_match('/^\d{10}$/D', $codigo) ||
+            $qtd < 1 || $qtd > 100 || !$dataOci || $dataOci->format('Y-m-d') !== $data) {
+            echo json_encode(array('erro' => true, 'mensagem' => 'Confira o paciente, a data, o procedimento e a quantidade.'));
+            return;
+        }
+
+        echo json_encode(Daooci::saveProcedSec($idPac, $procedimento, $codigo, $qtd, $medico, $data), JSON_UNESCAPED_UNICODE);
+    }
+
     public function loadProcedSec($params){          
         $data = $params[2];     
         $idPac = $params[3];   
-        $medico = $params[4];         
-        $procedsSecs = Daooci::loadProcedSec($data, $idPac,$medico);        
-        
-        if (isset($params[5])) { 
-        $listMode = $params[5];     
-        }
-          if (isset($params[6])) { 
-        $status = $params[6];     
-        }
+        $medico = $params[4];
+        $listMode = isset($params[5]) ? (int)$params[5] : 0;
+        $status = isset($params[6]) ? (int)$params[6] : 0;
+        $procedsSecs = Daooci::loadProcedSec($data, $idPac, $medico, $listMode === 1 && $status !== 0);
         if($listMode == 1)  {
             $view = new TGui("Lprocedsecundariolist");
             $view->addData("proceds", $procedsSecs);

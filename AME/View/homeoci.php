@@ -6,8 +6,14 @@ $o = new OCI();
 $title = $this->getData('title');
 $idUser = $_SESSION['adm']['id'] ;
 $cboSUS = Daooci::getCBO($_SESSION['adm']['id']);
-$cbo = !empty($cboSUS) ? $cboSUS[0]['cbo'] : '';
 $medico = !empty($cboSUS) ? $cboSUS[0]['SUS'] : '';
+$tiposOci = Daooci::getTipoOCI($idUser);
+$tiposOciArray = json_decode($tiposOci, true);
+$procedimentoInicial = '';
+
+if (is_array($tiposOciArray) && !empty($tiposOciArray) && isset($tiposOciArray[0]['id'])) {
+    $procedimentoInicial = $tiposOciArray[0]['id'];
+}
 
 $pdfs = $this->getData('pdfs') ?: array();
 $assinados = $this->getData('assinados') ?: array();
@@ -45,7 +51,7 @@ echo
     <div class=\"tab-content\">
     <div role=\"tabpanel\" class=\"tab-pane active\" id=\"tab-cadastro-oci\">
 
-    <div class=\"col-sm-7\">
+    <div class=\"col-sm-8\">
 
         <fieldset class=\"for-panel\">
             <legend class=\"text-primary\">Paciente</legend> 
@@ -84,7 +90,7 @@ echo
                                            
                 <div class=\"col-sm-9\">
                     <label>Procedimento <span class=\"text-danger\">*</span></label>
-                           {$f->select(Daooci::getTipoOCI($idUser), "select mrg-bottom", "slct-oci-proced", "slct-oci-proced", "", "id", "abrev", "", null, "", "", "OCI/getCID", true, "Selecione o procedimento")}
+                           {$f->select($tiposOci, "select mrg-bottom", "slct-oci-proced", "slct-oci-proced", "", "id", "abrev", "", null, "", "", "", true, "Selecione o procedimento", "", $procedimentoInicial)}
                 </div>
                 
                   <div class=\"col-sm-3\">
@@ -95,21 +101,21 @@ echo
                 <div class=\"col-sm-12\">
                     <label>CID <span class=\"text-danger\">*</span></label>
                         <select class=\"select mrg-bottom\" name=\"slct-oci-cid\" id=\"slct-oci-cid\">
-                            <option>--------------</option>
+                            <option value=\"\">--------------</option>
                         </select>     
                 </div>                
                               
                 <div class=\"col-sm-12\">
                     <label>CID secundário</label>
                         <select class=\"select mrg-bottom\" name=\"slct-oci-cid-sec\" id=\"slct-oci-cid-sec\">
-                            <option>--------------</option>
+                            <option value=\"\">--------------</option>
                         </select>     
                 </div>
                 
-                <div class=\"col-sm-9\">
+                <div class=\"col-sm-8\">
                     <label>Procedimento secundário</label>                      
                         <select class=\"select mrg-bottom\" name=\"slct-oci-proced-sec\" id=\"slct-oci-proced-sec\" disabled>
-                            <option>--------------</option>
+                            <option value=\"\">--------------</option>
                         </select>                           
                 </div>
                 
@@ -120,7 +126,7 @@ echo
                 
                 <div class=\"col-sm-1\">
                     <label>&nbsp;</label><br>   
-                        <button id=\"btn-add-proced-sec\"  name=\"btn-add-proced-sec\" class=\"btn btn-success call-data\" type=\"button\" href=\"Daooci/saveProcedSec\" data-params='{\"idPac\":\"inp-id\",\"procedSec\":\"slct-oci-proced-sec\",\"qtd\":\"inp-qtd-proced-sec\",\"cbo\":\"{$cbo}\",\"sus\":\"{$medico}\",\"data\":\"dtp-data-oci\"}' disabled>+</button>
+                        <button id=\"btn-add-proced-sec\" name=\"btn-add-proced-sec\" class=\"btn btn-success\" type=\"button\" aria-label=\"Adicionar procedimento secundário\" disabled>Inclur secundário</button>
                 </div>
                 
                 <div class=\"mrg-top\" id=\"proceds-secs\" name=\"proceds-secs\">                   
@@ -133,7 +139,7 @@ echo
         </fieldset>  
         
                 <div class=\"col-sm-12\">               
-                    <button id=\"btn-add-oci\" name=\"btn-add-oci\" class=\"btn btn-success call-data\" type=\"button\" href=\"OCI/addToList\" data-params='{\"medico\":\"inp-medico\",\"idPac\":\"inp-id\",\"data\":\"dtp-data-oci\",\"procedPrincipal\":\"slct-oci-proced\",\"cidPrincipal\":\"slct-oci-cid\",\"cidSecundario\":\"slct-oci-cid-sec\"}'> 
+                    <button id=\"btn-add-oci\" name=\"btn-add-oci\" class=\"btn btn-success\" type=\"button\" href=\"OCI/addToList\" data-params='{\"medico\":\"inp-medico\",\"idPac\":\"inp-id\",\"data\":\"dtp-data-oci\",\"procedPrincipal\":\"slct-oci-proced\",\"cidPrincipal\":\"slct-oci-cid\",\"cidSecundario\":\"slct-oci-cid-sec\"}'>
                         Adicionar à OCI
                     </button>
                 </div> 
@@ -145,7 +151,7 @@ echo
    
 </div>   
 
-    <div class=\"col-sm-5 mrg-top\" id=\"container-fila-oci\" name=\"container-fila-oci\">    
+    <div class=\"col-sm-4 mrg-top\" id=\"container-fila-oci\" name=\"container-fila-oci\">    
     </div>  
 
     </div>
